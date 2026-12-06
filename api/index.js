@@ -46,6 +46,7 @@ async function fetchBenchmarkJSON(url,key=''){
  return JSON.parse(body);
 }
 function finiteScore(n){return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100?n:null;}
+function metricValue(n){return typeof n==='number'&&Number.isFinite(n)&&n>=0?n:null;}
 async function fetchAAAll(key){
  const url='https://artificialanalysis.ai/api/v2/language/models/free?page=';
  const first=await fetchBenchmarkJSON(url+'1',key);
@@ -58,7 +59,9 @@ async function fetchAAAll(key){
 }
 async function benchmarkPayload(){
  if(benchCache&&Date.now()<benchCacheUntil)return benchCache;
- const key=process.env.ARTIFICIAL_API_KEY||process.env.ARTIFICIAL_ANALYSIS_API_KEY||'';
+ // A key or the /free endpoint alone does not establish public redistribution rights.
+ const aaPublic=process.env.MACH_AA_PUBLIC_DISPLAY_LICENSED==='true';
+ const key=aaPublic?(process.env.ARTIFICIAL_API_KEY||process.env.ARTIFICIAL_ANALYSIS_API_KEY||''):'';
  const [swe,open,aa]=await Promise.allSettled([
    fetchBenchmarkJSON(BENCH_SWE),
    Promise.resolve(null), // OpenEvals 2026-03 archive excluded from live leaderboard
@@ -89,9 +92,13 @@ async function benchmarkPayload(){
    return {id:String(v.id||''),name:String(v.name||''),provider:String(v.provider||''),coverage:parts.length,resultDate,scores};
   }).filter(x=>x.name&&Object.keys(x.scores).length);
  }else sources.open.error=open.status==='rejected'?String(open.reason?.message||open.reason):'Dữ liệu lịch sử không hợp lệ';
- if(!key){
+ if(!aaPublic){
+  sources.aa.status='external_only';
+  sources.aa.url='https://artificialanalysis.ai/models';
+  sources.aa.error='Xem bảng tốc độ, TTFT và giá trực tiếp tại Artificial Analysis.';
+ }else if(!key){
   sources.aa.status='not_configured';
-  sources.aa.error='Chưa có ARTIFICIAL_API_KEY trong Vercel Production.';
+  sources.aa.error='Nguồn Artificial Analysis chưa được cấu hình.';
  }else if(aa.status==='fulfilled'&&Array.isArray(aa.value?.data)){
   sources.aa.indexVersion=aa.value.intelligence_index_version;
   sources.aa.updated='Không có timestamp cho từng lượt đánh giá; Index v'+String(aa.value.intelligence_index_version??'—');
@@ -102,12 +109,16 @@ async function benchmarkPayload(){
     coding:finiteScore(v.evaluations?.artificial_analysis_coding_index),
     agentic:finiteScore(v.evaluations?.artificial_analysis_agentic_index)
    },
-   ttft:typeof v.performance?.median_time_to_first_token_seconds==='number'?v.performance.median_time_to_first_token_seconds:null,
-   tps:typeof v.performance?.median_output_tokens_per_second==='number'?v.performance.median_output_tokens_per_second:null,
+   ttft:metricValue(v.performance_v3?.mean_time_to_first_token_seconds),
+   tps:metricValue(v.performance_v3?.mean_output_tokens_per_second),
    priceIn:typeof v.pricing?.price_1m_input_tokens==='number'?v.pricing.price_1m_input_tokens:null,
    priceOut:typeof v.pricing?.price_1m_output_tokens==='number'?v.pricing.price_1m_output_tokens:null
   }));
-  if(aa.value.partial)sources.aa.warning='Một số trang hoặc model chưa được đồng bộ vì giới hạn API.';sources.aa.status='ok';
+  const aaWarnings=[];
+  if(aa.value.partial)aaWarnings.push('Một số trang hoặc model chưa được đồng bộ vì giới hạn API.');
+  if(sources.aa.models.length&&!sources.aa.models.some(m=>m.ttft!==null||m.tps!==null))aaWarnings.push('Nguồn hiện không trả số liệu tốc độ và TTFT trung bình.');
+  if(aaWarnings.length)sources.aa.warning=aaWarnings.join(' ');
+  sources.aa.status='ok';
  }else {sources.aa.status='error';sources.aa.error=aa.status==='rejected'?String(aa.reason?.message||aa.reason):'Không nhận được dữ liệu Artificial Analysis';}
  const payload={fetched_at:new Date().toISOString(),sources};
  benchCache=payload;benchCacheUntil=Date.now()+(sources.aa.models.length?7200000:120000);
