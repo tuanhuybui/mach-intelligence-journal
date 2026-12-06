@@ -998,8 +998,8 @@ if(selected.length<2){root.innerHTML='<div class="bench-compare-head"><h2>So sá
 let rows='';
 if(benchmarkState.source==='aa'){
 for(let [k,v] of Object.entries(benchMetrics()))rows+=benchCompareRow(v+' / 100',selected,m=>m.scores?.[k]);
-rows+=benchCompareRow('Tốc độ · token/giây',selected,m=>m.tps,'high',0);
-rows+=benchCompareRow('TTFT · giây',selected,m=>m.ttft,'low',2);
+rows+=benchCompareRow('Tốc độ trung bình · token/giây',selected,m=>m.tps,'high',0);
+rows+=benchCompareRow('TTFT trung bình · giây',selected,m=>m.ttft,'low',2);
 rows+=benchCompareRow('Giá input · USD/1M',selected,m=>m.priceIn,'low',3);
 rows+=benchCompareRow('Giá output · USD/1M',selected,m=>m.priceOut,'low',3);
 rows+=benchCompareRow('Ví dụ chi phí: 1M input + 250K output',selected,m=>m.priceIn!=null&&m.priceOut!=null?m.priceIn+0.25*m.priceOut:null,'low',3);
@@ -1013,7 +1013,9 @@ function renderBenchRows(){
  const total=document.getElementById('bench-count');
  if(total)total.textContent=String(rows.filter(m=>typeof m.scores?.[metric]==='number').length);
  if(!src?.models?.length){
-  root.innerHTML='<div class="bench-empty"><strong>Chưa có dữ liệu benchmark.</strong>'+escapeHTML(src?.error||benchmarkState.error||'Đang đồng bộ...')+'</div>';
+  if(src?.status==='external_only'){
+   root.innerHTML='<div class="bench-empty"><strong>Benchmark tại nguồn</strong><p>Tra tốc độ, TTFT và giá API trên <a href="https://artificialanalysis.ai/models" target="_blank" rel="noopener noreferrer">Artificial Analysis ↗</a>. Chọn SWE-bench Verified ở trên để xem bảng điểm lập trình ngay trên MẠCH.</p></div>';
+  }else root.innerHTML='<div class="bench-empty"><strong>Chưa có dữ liệu benchmark.</strong>'+escapeHTML(src?.error||benchmarkState.error||'Đang đồng bộ...')+'</div>';
   renderBenchCompare();return;
  }
  if(!rows.length){
@@ -1022,7 +1024,7 @@ function renderBenchRows(){
  }
  const aa=benchmarkState.source==='aa',selectedIds=new Set(benchmarkState.selected);
  const columns='<colgroup><col class="bench-col-rank"><col class="bench-col-model"><col class="bench-col-release"><col class="bench-col-score"><col class="bench-col-performance"><col class="bench-col-price"><col class="bench-col-action"></colgroup>';
- const head='<thead><tr><th>#</th><th>MODEL / NHÀ PHÁT TRIỂN</th><th>RA MẮT</th><th>'+escapeHTML(BENCH_METRICS[metric]||metric)+'</th><th>'+(aa?'TỐC ĐỘ / TTFT':'TRẠNG THÁI')+'</th><th>'+(aa?'GIÁ API · USD/1M':'NGUỒN')+'</th><th>SO SÁNH</th></tr></thead>';
+ const head='<thead><tr><th>#</th><th>MODEL / NHÀ PHÁT TRIỂN</th><th>RA MẮT</th><th>'+escapeHTML(BENCH_METRICS[metric]||metric)+'</th><th>'+(aa?'TỐC ĐỘ / TTFT TRUNG BÌNH':'TRẠNG THÁI')+'</th><th>'+(aa?'GIÁ API · USD/1M':'NGUỒN')+'</th><th>SO SÁNH</th></tr></thead>';
  const body=rows.slice(0,benchmarkState.limit).map((m,i)=>{
   const score=benchNumeric(m.scores?.[metric]),chosen=selectedIds.has(m.id);
   const scoreBar=score===null?'':'<div class="bench-scoretrack"><div class="bench-scorefill" style="width:'+Math.max(0,Math.min(100,score))+'%"></div></div>';
@@ -1043,7 +1045,7 @@ function renderBench(){const src=benchData(),metrics=benchMetrics();if(!Object.k
 const retrieved=benchmarkState.payload?.fetched_at?new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short'}).format(new Date(benchmarkState.payload.fetched_at)):'—';
 app.innerHTML='<div class="wrap bench-page">'+pageIntro('LLM Benchmark','Theo dõi model mới, so sánh điểm đánh giá, tốc độ và giá API từ nguồn độc lập.','MẠCH. / BENCHMARK LAB')+
 '<div class="bench-sourcebar" aria-label="Nguồn dữ liệu benchmark"><div class="bench-sourcepicker"><label for="bench-source">NGUỒN</label><select id="bench-source"><option value="aa" '+(benchmarkState.source==='aa'?'selected':'')+'>Artificial Analysis</option><option value="swe" '+(benchmarkState.source==='swe'?'selected':'')+'>SWE-bench Verified</option></select></div><span class="bench-src-meta">ĐỒNG BỘ <strong>'+escapeHTML(retrieved)+'</strong></span><span class="bench-src-meta">INDEX <strong>'+escapeHTML(String(src?.indexVersion||'—'))+'</strong></span><a class="bench-source-method" href="'+escapeHTML(benchSafeUrl(src?.url||'https://artificialanalysis.ai/data-api/docs','https://artificialanalysis.ai/data-api/docs'))+'" target="_blank" rel="noopener noreferrer">PHƯƠNG PHÁP ↗</a></div>'+
-'<div class="bench-note">Dữ liệu được đọc từ phiên bản mới nhất mà nguồn công bố; không có nghĩa đây là phép chấm điểm trực tiếp hôm nay. Ngày ra mắt model khác ngày đánh giá. '+escapeHTML(src?.warning||'')+'</div>'+
+'<div class="bench-note">Dữ liệu được đọc từ phiên bản mới nhất mà nguồn công bố; không có nghĩa đây là phép chấm điểm trực tiếp hôm nay. Ngày ra mắt model khác ngày đánh giá. '+(benchmarkState.source==='aa'&&src?.status==='ok'?'Tốc độ và TTFT là số trung bình theo phương pháp Performance v3 của Artificial Analysis. ':'')+escapeHTML(src?.warning||'')+'</div>'+
 '<div class="bench-tools bench-tools-v14">'+
 '<div class="bench-tool"><label for="bench-metric">THƯỚC ĐO</label><select id="bench-metric">'+Object.entries(metrics).map(([k,v])=>'<option value="'+escapeHTML(k)+'" '+(benchmarkState.metric===k?'selected':'')+'>'+escapeHTML(v)+'</option>').join('')+'</select></div>'+
 '<div class="bench-tool"><label for="bench-age">NGÀY RA MẮT</label><select id="bench-age" '+(benchmarkState.source!=='aa'?'disabled':'')+'><option value="90" '+(benchmarkState.age==='90'?'selected':'')+'>90 ngày gần nhất</option><option value="180" '+(benchmarkState.age==='180'?'selected':'')+'>180 ngày gần nhất</option><option value="all" '+(benchmarkState.age==='all'?'selected':'')+'>Tất cả</option></select></div>'+
